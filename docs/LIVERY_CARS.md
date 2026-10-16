@@ -347,10 +347,11 @@ the recipe's `thumbnail` and the car's Autoshow card shows its livery.
 
 The Paint Shop's editor shows every car in its paint colour, without the
 livery. A repaint saved to the car replaces the livery in game; Clear Design
-(erase paint and decals) brings it back. The editor also makes the renderer
-log draw failures (`PM4_DRAW_INDX_2(3, 8, 2): Failed in backend`), so the
-`paint` and `paint-clear` runs fail the runner's renderer-log check with
-complete captures.
+(erase paint and decals) brings it back. The editor resolves an 8888 surface
+into an 8-bit `k_8` texture; before shiftglue-sdk `aafc44a` the native
+executor skipped those resolves and the renderer logged them as
+`PM4_DRAW_INDX_2(3, 8, 2): Failed in backend`, which failed the `paint` and
+`paint-clear` runs' renderer-log check. Both runs now pass.
 
 ### Evidence
 
@@ -359,3 +360,4 @@ complete captures.
 | 2026-10-16 | `thumbnail` on the `Thumbnail_45.xdc` the title rendered when `fh1-livery-car-buy` bought car 3001 | a 768×288 PNG of the car with its test livery (a three-quarter and a rotated side view on white); written into the stock Challenger thumbnail through the recipe path it re-encodes to the game's texture **byte for byte** |
 | 2026-10-16 | `make-livery-car-routes.py` for `tests/challenger-test.json` at (14, 4) | the `showroom` and `reload` steps equal the committed `fh1-livery-car-*` routes'; the `buy` steps equal them without the showroom save wait, which held for car 3001 but timed out for the F100 |
 | 2026-10-16 | Generated `garage`, `paint` and `paint-clear` routes for car 3001 from the state `fh1-livery-car-buy` left (paint-clear from the paint run's) | `garage` **passes**: fast travel to Dak's Garage, Auto Upgrade to the top of class A (**A 507 → A 599**, 1,887 → 1,678 kg, 470 → 555 HP, 66,882 Cr), the title saves, and the car drives out with its livery. `paint`: in the editor the car shows its paint colour; a dark green saved to the car **replaces the livery** in free roam. `paint-clear`: Clear Design erases paint and decals and the car drives out **with its livery again**. Both paint runs fail only the renderer-log check, from the editor's draw failures |
+| 2026-10-16 | The same `paint` and `paint-clear` routes on a v4 build with shiftglue-sdk `aafc44a` (native 8888 → `k_8` resolves, 1x and 4x averaged) | both **pass**: no `[error] [gpu]` lines and no skipped resolves (`skips={}` in every executor summary). The editor captures match the earlier runs apart from the orbiting camera (colour select pixel-identical); the repaint still replaces the livery and Clear Design brings it back |

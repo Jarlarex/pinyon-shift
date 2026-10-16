@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Fixed the renderer logging `PM4_DRAW_INDX_2 ... Failed in backend` errors
+  whenever the Paint Shop's Design Creator was open. The editor resolves an
+  8888 surface into an 8-bit texture, a destination the native executor had no
+  conversion for, so it skipped those resolves and left the texture stale.
+  They are now resolved natively, red (or blue when swapped) as one byte per
+  texel.
+
 - Fixed saved photos loading as an upside-down, orange and green copy of the
   scene. To save a photo, the title resolves it as 8888 into the same memory
   that holds the depth buffer resolved every frame. Vulkan only read a resolve

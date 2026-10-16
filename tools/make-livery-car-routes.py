@@ -292,8 +292,6 @@ def routes(recipe, make_presses: int, car_presses: int, kinds=KINDS[:4], cards: 
                     "# The player spawns outside the Autoshow in the car; the throttle is held until it has moved "
                     "15 m, then the camera turns to each side."]),
     }
-    paint_note = ("# The Paint Shop's editor makes the renderer log draw failures (PM4_DRAW_INDX_2 ... Failed in "
-                  "backend), which fail the runner's renderer-log check; the captures are complete.")
     builders |= {
         "garage": (garage_steps,
                    [f"{title} auto-upgrade it at Dak's Garage and drive it.", after_buy, *trace,
@@ -306,14 +304,14 @@ def routes(recipe, make_presses: int, car_presses: int, kinds=KINDS[:4], cards: 
                    "# Pause, MAP, the cursor nudged onto the Paint Shop (map-paint), Y fast travel, A; X; Design "
                    "Creator, Paint Car, Paint Body; a colour five steps right, A; Start saves, A to the current car; "
                    "B three times and A leave the Paint Shop; then the car is driven. A saved repaint replaces the "
-                   "livery. The run's .state folder seeds paint-clear.", paint_note]),
+                   "livery. The run's .state folder seeds paint-clear."]),
         "paint-clear": (paint_clear_steps,
                         [f"{title} clear the repaint at the Paint Shop, which brings the livery back.",
                          f"# Seed: the private state folder a run of fh1-promo-{recipe.name}-paint left (<output>.state).",
                          *trace,
                          "# X at the Paint Shop; Design Creator, down five times to Clear Design, A, A to erase the "
                          "paint and decals (the title saves); B twice and A leave the Paint Shop; then the car is "
-                         "driven.", paint_note]),
+                         "driven."]),
     }
     unknown = sorted(set(kinds) - set(builders))
     if unknown:

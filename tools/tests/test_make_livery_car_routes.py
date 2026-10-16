@@ -67,8 +67,6 @@ class RouteGeneratorTests(unittest.TestCase):
     def test_the_garage_and_paint_routes_travel_to_their_hub_icons(self):
         self.assertIn("input 3020 0000 0 0 -20000 -10000 0 0", steps(self.route("garage")))
         self.assertIn("input 3020 0000 0 0 -20000 -15000 0 0", steps(self.route("paint")))
-        for kind in ("paint", "paint-clear"):
-            self.assertIn("renderer-log check", self.route(kind))
 
     def test_the_list_captures_the_cards_asked_for(self):
         listed = generator.routes(self.recipe, 17, 0, kinds=("list",), cards=5)["fh1-promo-challenger-test-list.fh1test"]
