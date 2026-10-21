@@ -116,6 +116,17 @@ class SourcesTests(unittest.TestCase):
         self.assertEqual(cars, [1557, 1600, 1686])
         self.assertEqual(con.execute("SELECT OfferId FROM ContentOffers").fetchall(), [(7,)])
 
+    def test_patches_are_the_updates_and_enabled_packages_in_priority_order(self):
+        extra = self.files.state / TITLE / "00000002/LATER/Media/DLCZips"
+        write_zip(extra / "1_pri_65.zip", {"media/db/patch/1500000_insertignore.slt": b"x",
+                                           "media/db/patch/readme.txt": b"not a patch"})
+        patches = self.files.sources().patches()
+        self.assertEqual([(p.priority, p.mode, p.source) for p in patches],
+                         [(1401000, "merge", "title update"), (1500000, "insertignore", "LATER/1_pri_65.zip"),
+                          (2800000, "merge", "PKG/2800_pri_65.zip")])
+        excluded = clone.Sources(self.files.state, self.files.game, Path("extractor.exe"), exclude={"PKG"}).patches()
+        self.assertEqual([p.priority for p in excluded], [1401000, 1500000])
+
     def test_a_merge_replaces_a_keyed_row_instead_of_failing(self):
         # The update's merge re-ships CameraOverrides rows keyed by CarId.
         base = database(["CREATE TABLE CameraOverrides (CarId INTEGER PRIMARY KEY, Height REAL)",

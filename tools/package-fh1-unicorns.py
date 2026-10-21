@@ -9,16 +9,33 @@ BaseCost when the Autoshow sells a stock version of the same car). The title
 applies the <priority>_merge.slt files of every mounted package in priority
 order with INSERT OR REPLACE, so the copies replace the stock rows. The barn
 finds, IsUnicorn 1 as well, are left for the player to find.
+
+The package has the livery packages' shape without their car files: an offer
+file (whose offering no offer row names, so its licence owns nothing) and one
+archive holding only the merge, numbered after every installed patch.
+tools/manage-fh1-dlc.py installs it beside the player's owned DLC.
 """
+import argparse
 import functools
+import hashlib
 import importlib.util
 import json
 import re
+import shutil
 import sqlite3
+import sys
+import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CAR_LIST = ROOT / "config/unicorn-cars.json"
+PACKAGE_ID = hashlib.sha1(b"pinyon-shift/unicorn-cars").hexdigest().upper() + "4D"   # the shape of Turn 10's IDs
+HEADER_NAME = "Unicorn cars"
+OFFERING = 3000   # Media/3000.puboffer; below the livery cars' 3001-3007
+# After every installed patch (Turn 10's highest is the Rockstar Shelby's 55296000), so none puts the flag back.
+PRIORITY = 90_000_000
+MERGE = f"media/db/patch/{PRIORITY}_merge.slt"
 # The barn finds share IsUnicorn 1 with the Unicorn cars; they stay hidden until the player finds them.
 BARN_FINDS = frozenset({251, 1040, 1105, 1154, 1155, 1219, 1277, 1301, 1386})
 NEEDED = ("Id", "Year", "MakeID", "DisplayName", "MediaName", "BaseCost", "IsUnicorn", "IsSelectable")
@@ -122,3 +139,118 @@ def unicorn_rows(db: sqlite3.Connection, cars: list[dict], names: dict[int, str]
     finally:
         con.close()
     return database, {"cars": report}
+
+
+# -- package ----------------------------------------------------------------
+
+def check_patches(sources, cars: list[dict]) -> None:
+    """Refuse the installed patches that would undo the package: another patch at its priority,
+    and a later patch that ships any of the cars' Data_Car rows or that cannot be read."""
+    ids = sorted(car["id"] for car in cars)
+    for patch in sources.patches():
+        if patch.priority == PRIORITY:
+            raise ValueError(f"database patch priority {PRIORITY} is already used by {patch.source}")
+        if patch.priority < PRIORITY:
+            continue
+        con = sqlite3.connect(":memory:")
+        try:
+            con.deserialize(sources.member(patch.archive, patch.info))
+            hit = None
+            if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='Data_Car'").fetchone():
+                hit = con.execute(f"SELECT Id FROM Data_Car WHERE Id IN ({','.join('?' * len(ids))}) ORDER BY Id",
+                                  ids).fetchone()
+        except sqlite3.DatabaseError:
+            raise ValueError(f"{patch.source} holds a later database patch ({patch.priority}_{patch.mode}.slt) this "
+                             f"tool cannot read; it may hide the Unicorn cars again") from None
+        finally:
+            con.close()
+        if hit:
+            raise ValueError(f"{patch.source} changes car {hit[0]} in a later database patch "
+                             f"({patch.priority}_{patch.mode}.slt); it would hide the Unicorn cars again")
+
+
+def english_names(sources) -> tuple[dict[int, str], str | None]:
+    """The English Data_Car strings by key, from the highest-priority installed table, and where
+    they came from; empty when no English table is installed."""
+    tables = sources.string_tables("data_car.str")
+    language = next((language for language in tables if language.upper() == "EN"), None)
+    if language is None:
+        return {}, None
+    _, label, data = tables[language]
+    return dict(_load_tool("fh1-strings").parse(data)), label
+
+
+def build_package(sources, output: Path, cars: list[dict]) -> tuple[dict, bytes]:
+    """Build the Unicorn cars' package into `output` (the folder installed as
+    00000002/<package ID>) and return its report and content header. `sources` (car-clone's view
+    of the player's files) is only read; an existing output is refused, and a failed build leaves
+    no output."""
+    started = time.perf_counter()
+    output = Path(output)
+    if output.exists():
+        raise ValueError(f"{output} already exists; choose a new output folder")
+    check_patches(sources, cars)
+    names, strings = english_names(sources)
+    db = sources.database()
+    try:
+        if (db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ContentOffers'").fetchone() and
+                db.execute("SELECT 1 FROM ContentOffers WHERE PubOfferingID=?", (OFFERING,)).fetchone()):
+            raise ValueError(f"offering {OFFERING} is already used by an offer; its licence would grow")
+        merge, rows = unicorn_rows(db, cars, names)
+    finally:
+        db.close()
+    livery = _load_tool("package-fh1-livery")
+    files = {f"Media/{OFFERING}.puboffer": livery.PUBOFFER,
+             f"Media/DLCZips/{OFFERING}_pri_65.zip": _load_tool("patch-fh1-archive").write_archive([(MERGE, merge)])}
+    output.parent.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix=f".{output.name}-", dir=output.parent))
+    try:
+        package = work / "package"
+        for path, data in files.items():
+            (package / path).parent.mkdir(parents=True, exist_ok=True)
+            (package / path).write_bytes(data)
+        package.rename(output)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    header = livery.content_header(PACKAGE_ID, HEADER_NAME)
+    return {
+        "package_id": PACKAGE_ID, "header_name": HEADER_NAME,
+        "header_sha256": hashlib.sha256(header).hexdigest().upper(), "license_mask": f"{livery.LICENSE_MASK:08X}",
+        "pub_offering_id": OFFERING, "priority": PRIORITY, "cars": rows["cars"], "strings": strings,
+        "files": [{"path": path, "size": len(data), "sha256": hashlib.sha256(data).hexdigest().upper()}
+                  for path, data in sorted(files.items())],
+        "seconds": round(time.perf_counter() - started, 1),
+    }, header
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    build = commands.add_parser("build", help="build the Unicorn cars' package and header into a folder, for inspection")
+    build.add_argument("--state-root", type=Path, required=True, help="the installed preview state (.local/preview)")
+    build.add_argument("--game-root", type=Path, required=True, help="the extracted disc (.local/game/eur-base)")
+    build.add_argument("--output", type=Path, required=True,
+                       help="a folder receiving <package ID>/ and <package ID>.header")
+    build.add_argument("--extractor", type=Path, help="archive extractor (default: the one the build made)")
+    build.add_argument("--cars", type=Path, default=CAR_LIST, help=argparse.SUPPRESS)
+    args = parser.parse_args(argv)
+    try:
+        cars = load_cars(args.cars)
+        extractor = args.extractor or _load_tool("manage-fh1-dlc").default_extractor()
+        # A build never sees its own installed package, so the package can be built again.
+        sources = _load_tool("clone-fh1-car").Sources(args.state_root.absolute(), args.game_root.absolute(),
+                                                      extractor.resolve(), exclude={PACKAGE_ID})
+        header_path = args.output / f"{PACKAGE_ID}.header"
+        if header_path.exists():
+            raise ValueError(f"{header_path} already exists; choose a new output folder")
+        report, header = build_package(sources, args.output / PACKAGE_ID, cars)
+        header_path.write_bytes(header)
+    except (OSError, ValueError) as error:
+        print(str(error), file=sys.stderr)
+        return 1
+    print(json.dumps(report, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -34,6 +34,15 @@ def _load_tool(name: str):
     return module
 
 
+class Patch(NamedTuple):
+    """A database patch the title loads; the title applies them in priority order."""
+    priority: int
+    mode: str   # from the file name: merge (INSERT OR REPLACE), insertignore, overwrite or execute
+    source: str   # "title update" or "<package ID>/<archive>"
+    archive: Path
+    info: zipfile.ZipInfo
+
+
 class Sources:
     """Read-only view of the player's disc, installed title update and enabled packages.
     `exclude` names packages to treat as absent, as a livery car's rebuild does with its own."""
@@ -77,37 +86,41 @@ class Sources:
 
     # -- database ---------------------------------------------------------
 
+    def patches(self) -> list[Patch]:
+        """The database patches the title loads, `<priority>_<mode>.slt` in the title update's
+        db/patch/ and each enabled package's media/db/patch/, in priority order."""
+        update = self.state_root / "title-update-v4" / "media.zip"
+        archives = [(update, "db/patch/", "title update")] if update.is_file() else []
+        archives += [(archive, "media/db/patch/", f"{archive.parents[2].name}/{archive.name}")
+                     for archive in self._package_archives()]
+        found = []
+        for archive, folder, source in archives:
+            with zipfile.ZipFile(archive) as zipped:
+                infos = zipped.infolist()
+            for info in infos:
+                match = re.fullmatch(re.escape(folder) + r"(\d+)_([a-z]+)\.slt", info.filename.lower())
+                if match:
+                    found.append(Patch(int(match.group(1)), match.group(2), source, archive, info))
+        return sorted(found, key=lambda patch: patch.priority)
+
     def database(self) -> sqlite3.Connection:
         """The title update's game database with its merges and every enabled
         package's merge applied, merges in merge-number order, in memory."""
         update = self.state_root / "title-update-v4" / "media.zip"
-        merges: list[tuple[int, bytes]] = []
         if update.is_file():
             with zipfile.ZipFile(update) as zipped:
                 infos = {info.filename.lower(): info for info in zipped.infolist()}
             base = self.member(update, infos["db/gamedb.slt"])
-            merges += [(self._merge_number(name), self.member(update, info)) for name, info in infos.items()
-                       if name.startswith("db/patch/") and name.endswith("_merge.slt")]
         else:
             base = (self.game_root / "media/db/gamedb.slt").read_bytes()
-        for archive in self._package_archives():
-            with zipfile.ZipFile(archive) as zipped:
-                infos = [info for info in zipped.infolist()
-                         if info.filename.lower().startswith("media/db/patch/")
-                         and info.filename.lower().endswith("_merge.slt")]
-            merges += [(self._merge_number(info.filename), self.member(archive, info)) for info in infos]
         con = sqlite3.connect(":memory:")
         con.deserialize(base)
-        for _, data in sorted(merges, key=lambda merge: merge[0]):
-            self._apply_merge(con, data)
+        for patch in self.patches():
+            if patch.mode == "merge":
+                self._apply_merge(con, self.member(patch.archive, patch.info))
         # Uncommitted merges are invisible to serialize() and make backup() wait forever.
         con.commit()
         return con
-
-    @staticmethod
-    def _merge_number(name: str) -> int:
-        match = re.search(r"(\d+)_merge\.slt$", name, re.IGNORECASE)
-        return int(match.group(1)) if match else 0
 
     @staticmethod
     def _apply_merge(con: sqlite3.Connection, data: bytes) -> None:

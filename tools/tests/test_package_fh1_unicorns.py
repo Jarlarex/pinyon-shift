@@ -18,6 +18,8 @@ def load(name: str, path: Path):
 
 unicorns = load("package_fh1_unicorns", TOOLS / "package-fh1-unicorns.py")
 clone = load("clone_fh1_car_for_unicorns", TOOLS / "clone-fh1-car.py")
+clone_tests = load("test_clone_fh1_car_for_unicorns", Path(__file__).with_name("test_clone_fh1_car.py"))
+livery = load("package_fh1_livery_for_unicorns", TOOLS / "package-fh1-livery.py")
 
 SEVEN = {320, 326, 330, 1082, 1197, 1233, 1488}
 CARS = [{"id": 320, "media_name": "HON_CRXsi_91"}, {"id": 1082, "media_name": "FOR_Fiesta_09"}]
@@ -180,6 +182,179 @@ class RowTests(unittest.TestCase):
 
     def test_equal_inputs_give_equal_bytes(self):
         self.assertEqual(self.rows()[0], self.rows()[0])
+
+
+def merge_database(statements) -> bytes:
+    con = sqlite3.connect(":memory:")
+    con.executescript(";".join(statements))
+    con.commit()
+    data = con.serialize()
+    con.close()
+    return data
+
+
+class PlayerFiles:
+    """An installed title update holding the synthetic database, an enabled package whose merge
+    raises the CR-X's PI and whose English table names a Fiesta, and the disc's English table."""
+
+    def __init__(self, root: Path):
+        self.root, self.state, self.game = root, root / "state", root / "game"
+        db = game_database()
+        clone_tests.write_zip(self.state / "title-update-v4/media.zip", {"db/gamedb.slt": db.serialize()})
+        schema = db.execute("SELECT sql FROM sqlite_master WHERE name='Data_Car'").fetchone()[0]
+        db.close()
+        self.package = self.state / clone_tests.TITLE / "00000002/PKG/Media/DLCZips"
+        clone_tests.write_zip(self.package / "2800_pri_65.zip", {"media/db/patch/2800000_merge.slt": merge_database([
+            schema, f"INSERT INTO Data_Car VALUES (320, 1991, 16, '{name(100)}', 'HON_CRXsi_91', 5000, 0.6, 1, 1, 1)"])})
+        clone_tests.write_zip(self.package / "StringTables_pri_2950.zip",
+                              {"EN/Data_Car.str": clone_tests.string_table(sorted(NAMES.items()))})
+        clone_tests.write_zip(self.game / "media/StringTables/EN.zip",
+                              {"Data_Car.str": clone_tests.string_table([(100, "CR-X SiR")])})
+        self.schema = schema
+        self.output = root / "out" / "package"
+
+    def sources(self, exclude=frozenset()):
+        return clone.Sources(self.state, self.game, Path("extractor.exe"), exclude=exclude)
+
+    def build(self, output=None, cars=CARS):
+        return unicorns.build_package(self.sources(), output or self.output, cars)
+
+    def add_patch(self, folder: str, name: str, statements) -> None:
+        clone_tests.write_zip(self.state / clone_tests.TITLE / f"00000002/{folder}/Media/DLCZips/1_pri_65.zip",
+                              {f"media/db/patch/{name}": merge_database(statements)})
+
+    def hashes(self):
+        import hashlib
+        return {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(self.state.rglob("*"))
+                + sorted(self.game.rglob("*")) if p.is_file()}
+
+
+def read_zip(data: bytes) -> list:
+    import io
+    import zipfile
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        return [(info, archive.read(info)) for info in archive.infolist()]
+
+
+class BuildPackageTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.files = PlayerFiles(Path(self.temporary.name))
+
+    def tree(self, root):
+        return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
+
+    def test_the_package_has_the_shape_of_a_livery_package_with_only_the_merge(self):
+        import hashlib
+        report, header = self.files.build()
+        tree = self.tree(self.files.output)
+        self.assertEqual(sorted(tree), ["Media/3000.puboffer", "Media/DLCZips/3000_pri_65.zip"])
+        self.assertEqual(tree["Media/3000.puboffer"], b" \r\n")
+        members = read_zip(tree["Media/DLCZips/3000_pri_65.zip"])
+        self.assertEqual([info.filename for info, _ in members], ["media/db/patch/90000000_merge.slt"])
+        self.assertEqual(unicorns.PACKAGE_ID, hashlib.sha1(b"pinyon-shift/unicorn-cars").hexdigest().upper() + "4D")
+        self.assertEqual(header, livery.content_header(unicorns.PACKAGE_ID, "Unicorn cars"))
+        self.assertEqual(int.from_bytes(header[328:332], "little"), 1)
+        self.assertEqual({k: report[k] for k in ("package_id", "header_name", "license_mask", "priority",
+                                                 "pub_offering_id")},
+                         {"package_id": unicorns.PACKAGE_ID, "header_name": "Unicorn cars", "license_mask": "00000001",
+                          "priority": 90000000, "pub_offering_id": 3000})
+        self.assertEqual(report["header_sha256"], hashlib.sha256(header).hexdigest().upper())
+        self.assertEqual({entry["path"]: entry["sha256"] for entry in report["files"]},
+                         {path: hashlib.sha256(data).hexdigest().upper() for path, data in tree.items()})
+
+    def test_every_member_is_stored_with_its_data_offset(self):
+        import struct
+        self.files.build()
+        for info, _ in read_zip(self.tree(self.files.output)["Media/DLCZips/3000_pri_65.zip"]):
+            self.assertEqual(info.compress_type, 0)
+            self.assertEqual(struct.unpack("<HHI", info.extra),
+                             (0x1123, 4, info.header_offset + 30 + len(info.filename)))
+
+    def test_the_rows_are_the_merged_databases_and_the_names_the_highest_priority_tables(self):
+        # The package's merge raised the CR-X's PI; only the package's table names key 104 a Fiesta.
+        self.files.add_patch("FIESTA", "2900000_merge.slt", [
+            self.files.schema, f"INSERT INTO Data_Car VALUES (1700, 2009, 14, '{name(104)}', 'FOR_Fiesta_DLC_09', "
+                               "21000, 0.5, 1, 0, 1)"])
+        report, _ = self.files.build()
+        merge = read_zip(self.tree(self.files.output)["Media/DLCZips/3000_pri_65.zip"])[0][1]
+        self.assertEqual(rows_of(merge, "SELECT Id, PerformanceIndex, IsUnicorn, BaseCost FROM Data_Car ORDER BY Id"),
+                         [(320, 0.6, 0, 5000), (1082, 0.481, 0, 21000)])
+        self.assertEqual([(car["id"], car["price_source"]) for car in report["cars"]], [(320, "own"), (1082, 1700)])
+        self.assertEqual(report["strings"], "PKG/StringTables_pri_2950.zip")
+
+    def test_a_patch_at_the_packages_priority_is_refused(self):
+        self.files.add_patch("OTHER", "90000000_merge.slt", [self.files.schema])
+        with self.assertRaisesRegex(ValueError, "90000000.*OTHER"):
+            self.files.build()
+
+    def test_a_later_patch_that_ships_the_cars_is_refused_and_one_that_does_not_is_not(self):
+        self.files.add_patch("LATER", "95000000_merge.slt", [
+            self.files.schema, f"INSERT INTO Data_Car VALUES (1648, 2013, 16, '{name(102)}', 'HON_CivicSi_13', "
+                               "23000, 0.551, 1, 0, 1)"])
+        self.files.build()
+        self.files.add_patch("LATER", "95000000_merge.slt", [
+            self.files.schema, f"INSERT INTO Data_Car VALUES (1082, 2009, 14, '{name(101)}', 'FOR_Fiesta_09', "
+                               "19000, 0.481, 1, 1, 1)"])
+        with self.assertRaisesRegex(ValueError, "LATER.*car 1082"):
+            self.files.build(self.files.output.with_name("again"))
+
+    def test_a_later_patch_that_cannot_be_read_is_refused(self):
+        clone_tests.write_zip(self.files.state / clone_tests.TITLE / "00000002/SQL/Media/DLCZips/1_pri_65.zip",
+                              {"media/db/patch/95000000_execute.slt": b"UPDATE Data_Car SET IsUnicorn=1"})
+        with self.assertRaisesRegex(ValueError, "cannot read"):
+            self.files.build()
+
+    def test_an_offering_already_used_by_an_offer_is_refused(self):
+        self.files.add_patch("OFFER", "2950000_merge.slt", [
+            "CREATE TABLE ContentOffers (OfferId INTEGER PRIMARY KEY, PubOfferingID INT)",
+            "INSERT INTO ContentOffers VALUES (7, 3000)"])
+        with self.assertRaisesRegex(ValueError, "offering 3000"):
+            self.files.build()
+
+    def test_equal_inputs_give_equal_packages(self):
+        _, header = self.files.build()
+        _, again = self.files.build(self.files.output.with_name("again"))
+        self.assertEqual(self.tree(self.files.output), self.tree(self.files.output.with_name("again")))
+        self.assertEqual(header, again)
+
+    def test_the_build_changes_no_source_file(self):
+        before = self.files.hashes()
+        self.files.build()
+        self.assertEqual(self.files.hashes(), before)
+
+    def test_an_existing_output_or_a_failed_build_leaves_nothing_behind(self):
+        self.files.output.mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            self.files.build()
+        self.files.output.rmdir()
+        with self.assertRaisesRegex(ValueError, "not in the game database"):
+            self.files.build(cars=CARS + [{"id": 330, "media_name": "LOT_ElanSprint_72"}])
+        self.assertEqual(list(self.files.output.parent.iterdir()), [])
+
+    def test_the_build_command_writes_the_tree_and_its_header_and_ignores_its_own_installed_copy(self):
+        import io
+        from contextlib import redirect_stderr, redirect_stdout
+        cars = self.files.root / "cars.json"
+        cars.write_text(json.dumps({"schema_version": 1, "cars": CARS}), encoding="utf-8")
+        args = ["build", "--state-root", self.files.state, "--game-root", self.files.game, "--extractor",
+                self.files.root / "x.exe", "--cars", cars]
+        out, err, folder = io.StringIO(), io.StringIO(), self.files.root / "built"
+        with redirect_stdout(out), redirect_stderr(err):
+            self.assertEqual(unicorns.main([str(arg) for arg in args + ["--output", folder]]), 0, err.getvalue())
+        self.assertEqual(json.loads(out.getvalue())["package_id"], unicorns.PACKAGE_ID)
+        self.assertEqual(len((folder / f"{unicorns.PACKAGE_ID}.header").read_bytes()), 332)
+        with redirect_stdout(io.StringIO()), redirect_stderr(err):
+            self.assertEqual(unicorns.main([str(arg) for arg in args + ["--output", folder]]), 1)
+        self.assertIn("already exists", err.getvalue())
+        # Installed, its own priority and rows (IsUnicorn 0) would refuse a rebuild if it were read.
+        installed = self.files.state / clone_tests.TITLE / "00000002" / unicorns.PACKAGE_ID
+        (folder / unicorns.PACKAGE_ID).rename(installed)
+        err = io.StringIO()
+        with redirect_stdout(io.StringIO()), redirect_stderr(err):
+            self.assertEqual(unicorns.main([str(arg) for arg in args + ["--output", self.files.root / "rebuilt"]]), 0,
+                             err.getvalue())
 
 
 if __name__ == "__main__":
