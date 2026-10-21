@@ -341,7 +341,7 @@ def referenced_string_keys(db: sqlite3.Connection) -> set[int]:
 
 def allocate_string_keys(used: set[int], new_id: int, count: int = 2) -> list[int]:
     """`count` keys no installed table or car uses, searched from 2 x the car
-    ID up: the livery cars 3001-3007 get 6002-6015 (free in every installed
+    ID up: the livery cars 3001-3009 get 6002-6019 (free in every installed
     table), so cars built before each other's packages are installed never
     share a key. Key 0 and the table's 0xFFFF sentinel are never used."""
     keys, key = [], (2 * new_id) & 0xFFFF

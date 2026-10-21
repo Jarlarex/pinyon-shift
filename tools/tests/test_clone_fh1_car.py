@@ -695,10 +695,11 @@ class CloneCarTests(unittest.TestCase):
         with patch.object(clone, "clone_files", side_effect=ValueError("unexpected dash file layout")):
             self.refused("unexpected dash file layout")
 
-    def test_the_committed_table_reserves_3001_to_3007_for_the_seven_livery_cars(self):
+    def test_the_committed_table_reserves_3001_to_3009_for_the_nine_livery_cars(self):
         table = clone.reserved_ids()
         self.assertEqual({car: entry["stock_id"] for car, entry in table.items()},
-                         {3001: 1557, 3002: 1548, 3003: 1548, 3004: 1516, 3005: 1173, 3006: 1082, 3007: 1009})
+                         {3001: 1557, 3002: 1548, 3003: 1548, 3004: 1516, 3005: 1173, 3006: 1082, 3007: 1009,
+                          3008: 1544, 3009: 1460})
 
 
 if __name__ == "__main__":

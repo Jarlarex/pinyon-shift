@@ -14,7 +14,7 @@ No game files, generated cars or livery art are committed; livery art lives in
 | `car-clone` | `tools/clone-fh1-car.py` | done (sources, rows, names, files, CLI; car IDs in `config/livery-cars/ids.json`) |
 | `livery-paint` | `tools/paint-fh1-livery.py` | built (repaint, panel tables for six cars, recipes, `paint`, `panels`, probe checked in game on five cars); the player check is open |
 | `livery-package` | `tools/package-fh1-livery.py`, `tools/manage-fh1-dlc.py` | in progress (package build, `install-livery`, names refresh; the title mounts the package and lists the car) |
-| `promo-cars` | `tools/make-livery-car-routes.py`, `package-fh1-livery.py thumbnail` | in progress (tooling; the seven cars wait for references and art) |
+| `promo-cars` | `tools/make-livery-car-routes.py`, `package-fh1-livery.py thumbnail` | in progress (tooling; the nine cars wait for references and art) |
 
 ## Car textures (`tools/fh1_xds.py`)
 
@@ -73,7 +73,7 @@ SHA-256 and whether it was renamed or rewritten, and the SHA-256 of every
 source read, checked unchanged before the output appears. `clone_car(...)`
 returns the same report for `livery-package`. The clone refuses an existing
 output, an ID that `config/livery-cars/ids.json` does not reserve for that
-stock car (3001–3007), a car ID or media name already used by any installed
+stock car (3001–3009), a car ID or media name already used by any installed
 car or car folder, an unknown stock car, and a media name that is not a plain
 file name; a failed clone leaves no output.
 
@@ -105,8 +105,8 @@ Names are string-table entries, as on Turn 10's cars: `DisplayName` and
 `ModelShort` hold `_&<(0xCD49 << 16) | key>`, a key of the `Data_Car` table
 (the Pizza Hut's name `_&3444120859` is key 7451, "Mustang Boss 302: Pizza
 Hut Edition"). A clone takes two keys unused by every installed table and
-every car, searched from 2 × the car ID, so the livery cars 3001–3007 get
-6002–6015 even when built before each other's packages are installed. The
+every car, searched from 2 × the car ID, so the livery cars 3001–3009 get
+6002–6019 even when built before each other's packages are installed. The
 display key holds the new name; the ModelShort key holds the stock car's
 short name, as the Pizza Hut's key 6879 holds the Boss 302's "Ford Mustang
 '13". `livery-package` writes both into every language's table.
@@ -345,6 +345,13 @@ unpacked size, then chunks of raw deflate) around exactly an Autoshow
 thumbnail, header included, showing the car with its livery. Converted, it is
 the recipe's `thumbnail` and the car's Autoshow card shows its livery.
 
+There are nine cars (`config/livery-cars/ids.json`): the seven of the
+initiative and two more Turn 10 gifts found later in the Japanese fan wiki's
+gift list (w.atwiki.jp/forzahorizon/pages/35.html), the Viper GTS "Gone Gold
+2012" (25 October 2012, for players of both the demo and the game) and the
+F-150 SVT Raptor "VIP Limited Edition" (27 October 2012, VIP). Their stock cars,
+the Viper GTS (1544) and the F-150 SVT Raptor (1460), have no panel tables yet.
+
 The Paint Shop's editor shows every car in its paint colour, without the
 livery. A repaint saved to the car replaces the livery in game; Clear Design
 (erase paint and decals) brings it back. The editor resolves an 8888 surface
@@ -361,3 +368,4 @@ executor skipped those resolves and the renderer logged them as
 | 2026-10-16 | `make-livery-car-routes.py` for `tests/challenger-test.json` at (14, 4) | the `showroom` and `reload` steps equal the committed `fh1-livery-car-*` routes'; the `buy` steps equal them without the showroom save wait, which held for car 3001 but timed out for the F100 |
 | 2026-10-16 | Generated `garage`, `paint` and `paint-clear` routes for car 3001 from the state `fh1-livery-car-buy` left (paint-clear from the paint run's) | `garage` **passes**: fast travel to Dak's Garage, Auto Upgrade to the top of class A (**A 507 → A 599**, 1,887 → 1,678 kg, 470 → 555 HP, 66,882 Cr), the title saves, and the car drives out with its livery. `paint`: in the editor the car shows its paint colour; a dark green saved to the car **replaces the livery** in free roam. `paint-clear`: Clear Design erases paint and decals and the car drives out **with its livery again**. Both paint runs fail only the renderer-log check, from the editor's draw failures |
 | 2026-10-16 | The same `paint` and `paint-clear` routes on a v4 build with shiftglue-sdk `aafc44a` (native 8888 → `k_8` resolves, 1x and 4x averaged) | both **pass**: no `[error] [gpu]` lines and no skipped resolves (`skips={}` in every executor summary). The editor captures match the earlier runs apart from the orbiting camera (colour select pixel-identical); the repaint still replaces the livery and Clear Design brings it back |
+| 2026-10-21 | Cars 3008 (stock 1544) and 3009 (stock 1460) reserved; `allocate_string_keys` against all installed `Data_Car` tables and cars, and `car_source` for the new media names | keys **6016–6017** and **6018–6019** are free (3001–3007 keep 6002–6015); `VIP_Viper_GLD_13` and `FOR_SVTRaptor_VIP_12` are unused; no car 3008 or 3009 in the database |

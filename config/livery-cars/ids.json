@@ -8,6 +8,8 @@
     {"id": 3004, "stock_id": 1516, "car": "CTR Yellowbird Dak's Garage"},
     {"id": 3005, "stock_id": 1173, "car": "Murciélago LP 670-4 SV Darius Flynt"},
     {"id": 3006, "stock_id": 1082, "car": "Fiesta Zetec S Season's Greetings"},
-    {"id": 3007, "stock_id": 1009, "car": "Lancer Evolution X GSR Eathole"}
+    {"id": 3007, "stock_id": 1009, "car": "Lancer Evolution X GSR Eathole"},
+    {"id": 3008, "stock_id": 1544, "car": "Viper GTS Gone Gold"},
+    {"id": 3009, "stock_id": 1460, "car": "F-150 SVT Raptor VIP Limited Edition"}
   ]
 }
