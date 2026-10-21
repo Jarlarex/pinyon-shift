@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "description": "The Unicorn cars, which Turn 10 gave away online and which tools/package-fh1-unicorns.py lists in the Autoshow. Their models, sounds, names and thumbnails are on every disc; only Data_Car.IsUnicorn hides them. The barn finds are IsUnicorn too and are refused here: the player finds them.",
+  "cars": [
+    {"id": 320, "media_name": "HON_CRXsi_91", "car": "1991 Honda CR-X SiR"},
+    {"id": 326, "media_name": "FER_Dino246_69", "car": "1969 Ferrari Dino 246 GT"},
+    {"id": 330, "media_name": "LOT_ElanSprint_72", "car": "1971 Lotus Elan Sprint"},
+    {"id": 1082, "media_name": "FOR_Fiesta_09", "car": "2009 Ford Fiesta Zetec S"},
+    {"id": 1197, "media_name": "SAL_S5SRaptor_10", "car": "2010 Saleen S5S Raptor"},
+    {"id": 1233, "media_name": "MAZ_MX5SL_10", "car": "2010 Mazda MX-5 Superlight"},
+    {"id": 1488, "media_name": "MIN_CoupeJCW_12", "car": "2012 MINI John Cooper Works Coupé"}
+  ]
+}
