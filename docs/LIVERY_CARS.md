@@ -62,7 +62,7 @@ the body texture come through unchanged.
 ```powershell
 python tools\clone-fh1-car.py --state-root .local\preview --game-root .local\game\eur-base `
     --stock-id 1557 --new-id 3001 --media-name DOD_ChallengerSRT8392_RSE_12 `
-    --display-name "Challenger SRT8 392 Rockstar Energy" --output <new folder>
+    --display-name "Challenger SRT8 392 Rockstar Energy Edition" --output <new folder>
 ```
 
 The output is the car in the layout a package mounts: `media/cars/<NewMedia>/`,
@@ -360,6 +360,12 @@ executor skipped those resolves and the renderer logged them as
 `PM4_DRAW_INDX_2(3, 8, 2): Failed in backend`, which failed the `paint` and
 `paint-clear` runs' renderer-log check. Both runs now pass.
 
+Turn 10's own livery car behaves the same: the Pizza Hut Mustang (1686) opens
+the Paint Shop and a saved repaint replaces its livery. The promo cars are
+therefore left paintable. Their names follow the Pizza Hut Mustang's ("Mustang
+Boss 302: Pizza Hut Edition" in the Autoshow) without its colon, as "<car>
+<livery> Edition"; a name that already ends in "Edition" keeps it.
+
 ### Evidence
 
 | Date | Check | Result |
@@ -369,3 +375,4 @@ executor skipped those resolves and the renderer logged them as
 | 2026-10-16 | Generated `garage`, `paint` and `paint-clear` routes for car 3001 from the state `fh1-livery-car-buy` left (paint-clear from the paint run's) | `garage` **passes**: fast travel to Dak's Garage, Auto Upgrade to the top of class A (**A 507 → A 599**, 1,887 → 1,678 kg, 470 → 555 HP, 66,882 Cr), the title saves, and the car drives out with its livery. `paint`: in the editor the car shows its paint colour; a dark green saved to the car **replaces the livery** in free roam. `paint-clear`: Clear Design erases paint and decals and the car drives out **with its livery again**. Both paint runs fail only the renderer-log check, from the editor's draw failures |
 | 2026-10-16 | The same `paint` and `paint-clear` routes on a v4 build with shiftglue-sdk `aafc44a` (native 8888 → `k_8` resolves, 1x and 4x averaged) | both **pass**: no `[error] [gpu]` lines and no skipped resolves (`skips={}` in every executor summary). The editor captures match the earlier runs apart from the orbiting camera (colour select pixel-identical); the repaint still replaces the livery and Clear Design brings it back |
 | 2026-10-21 | Cars 3008 (stock 1544) and 3009 (stock 1460) reserved; `allocate_string_keys` against all installed `Data_Car` tables and cars, and `car_source` for the new media names | keys **6016–6017** and **6018–6019** are free (3001–3007 keep 6002–6015); `VIP_Viper_GLD_13` and `FOR_SVTRaptor_VIP_12` are unused; no car 3008 or 3009 in the database |
+| 2026-10-22 | The Pizza Hut Mustang (1686) in the `promo-cars` seed: a Ford `list` run, then `buy` and `paint` runs generated at (17, 14) | Ford card 14 is "Mustang Boss 302: Pizza Hut Edition" (42,000 Cr; the Shelby is "Shelby GT500 - Rockstar Energy", card 19). Bought, it drives out with its livery. `paint` **passes**: the Paint Shop opens with it, the editor shows it in its red paint colour, and a dark green saved to the car **replaces the livery** in free roam, as on car 3001. Nothing blocks painting Turn 10's livery car |
